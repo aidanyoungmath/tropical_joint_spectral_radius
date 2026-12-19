@@ -41,4 +41,4 @@ introducing infinity to our rings. Nonetheless, this is the approach we employ h
 
 The "big theorem" is at the end of this document.
 
-Disclaimer: This project used Copilot and certain key points.
+Disclaimer: This project used Copilot at certain key points.
