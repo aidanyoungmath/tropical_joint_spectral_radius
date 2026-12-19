@@ -5,7 +5,7 @@
 
 Our goal for this project is to prove a result of Daviaud-Guillon-Merlet found in
 "Comparison of max-plus automata and joint spectral radius of tropical matrices,"
-specifically Theorem 6. The result shows that given a fintie family Gamma of
+specifically Theorem 6. The result shows that given a finite family Gamma of
 integer-valued matrices, the "joint spectral radius" (to be defined) is rational. This
 argument relies on a result of S. Gaubert showing that under these conditions, the
 elements of Gamma can occupy at most finitely many tropical projective equivlance
