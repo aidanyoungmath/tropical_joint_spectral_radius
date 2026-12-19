@@ -1,2 +1,13 @@
 # tropical_joint_spectral_radius
-Our goal for this project is to prove a result of Daviaud-Guillon-Merlet found in "Comparison of max-plus automata and joint spectral radius of tropical matrices," specifically Theorem 6. The result shows that given a fintie family Gamma of integer-valued matrices, the "joint spectral radius" (to be defined) is rational.
+
+## GitHub configuration
+
+To set up your new GitHub repository, follow these steps:
+
+* Under your repository name, click **Settings**.
+* In the **Actions** section of the sidebar, click "General".
+* Check the box **Allow GitHub Actions to create and approve pull requests**.
+* Click the **Pages** section of the settings sidebar.
+* In the **Source** dropdown menu, select "GitHub Actions".
+
+After following the steps above, you can remove this section from the README file.
