@@ -10,48 +10,6 @@ import Mathlib.Tactic.Ring.RingNF
 
 public section
 
-/-
-Our goal for this project is to prove a result of Daviaud-Guillon-Merlet found in
-"Comparison of max-plus automata and joint spectral radius of tropical matrices,"
-specifically Theorem 6. The result shows that given a fintie family Gamma of
-integer-valued matrices, the ``joint spectral radius" (to be defined) is rational. This
-argument relies on a result of S. Gaubert showing that under these conditions, the
-elements of Gamma can occupy at most finitely many tropical projective equivlance
-classes.
-
-
-While the project is ostensibly about tropical linear algebra, we do not use the
-tropical algebra package that MathLib provides. An earlier version of this project
-used MathLib's tropical algebra package, but this led to some issues. Our goal for this
-project is to prove results that are ultimately stated in terms of ℚ, so employing the
-tropical algebra package necesssitated translating several results from
-ℚ to WithBot ℚ to MaxTropical (WithBot ℚ) and back. This made the proofs and
-statements both substantially more tedious, and we hit several roadblocks that
-arose entirely from long and involved untanglings of type coercions, where
-expressions might be "obviously equal," but demonstrating their equality would
-require negotiating how certain numbers had been casted from Fin k to ℕ to ℤ to
-ℚ and subtracted and added in different orders. Our hope is that by not passing
-in and out of the tropical algebra package, we avoid these labyrinthine sequences
-of type conversions.
-
-The cost we pay for this is having to "reinvent the wheel" at times, establishing facts
-about, for instance, the operation tropmul -which is just the tropical multiplication
-of matrices- which we would never need to establish if we just used the tropical
-multiplication provided by the appropriate MathLib package. Another cost we pay is that
-by not introducing infinity, we no longer have a tropical 0 for our operations. This
-means that we sometimes have to maneuver awkwardly around this 0-shaped hole in what
-should be a semiring. For example, the map mu, which takes a list of matrices in
-$ℤ^{d × d}$ and outputs their product, can only take as inputs nonempty lists, since we
-have no tropical identity matrix. It's possible that another approach to this project
-would find some virtuous mean between the frequent type conversions necessitated by
-employing the MathLib tropical algebra package and our stubborn insistence on never
-introducing infinity to our rings. Nonetheless, this is the approach we employ here.
-
-The "big theorem" is at the end of this document.
-
-Disclaimer: This project used Copilot and certain key points.
--/
-
 variable (d : ℕ) (hd : d ≥ 1)
 --The dimension of the matrices
 
@@ -861,6 +819,36 @@ tropnorm (hd := hd) (mu (hd := hd) w
   dsimp [maxtropnorm, ws]
   exact hval
 
+lemma le_maxtropnorm
+{d : ℕ} {hd : d ≥ 1} {Gamma : Finset (Matrix (Fin d) (Fin d) ℤ)}
+{hGamma : Gamma.Nonempty} (n : ℕ) (hn : n ≥ 1) (w : List {A // A ∈ Gamma}) (hwlen : w.length = n) :
+tropnorm (hd := hd) (mu (hd := hd) w (by grind))
+≤ maxtropnorm (hd := hd) (hGamma := hGamma) n hn := by
+  let ws := wordsOfLength Gamma n
+  have hlen : ∀ w ∈ (wordsOfLength Gamma n), w ≠ [] := by
+    intro w hw
+    apply List.ne_nil_of_length_pos
+    rw [mem_wordsOfLength] at hw; exact Nat.lt_of_lt_of_eq hn (id (Eq.symm hw))
+  let f : ws → ℤ := fun ⟨w, hw⟩ =>
+    tropnorm (hd := hd) (mu (hd := hd) w (hlen w hw))
+  have hne : ((wordsOfLength Gamma n).attach.image f).Nonempty := by
+    refine Finset.Nonempty.image ?_ f
+    refine Finset.attach_nonempty_iff.mpr ?_
+    refine Finset.nonempty_def.mpr ?_
+    obtain ⟨x, hx⟩ := wordsOfLength_Ne Gamma hGamma n
+    use x
+    exact (mem_wordsOfLength Gamma).mpr hx
+  change tropnorm (hd := hd) (mu (hd := hd) w (by grind)) ≤
+    ((wordsOfLength Gamma n).attach.image f).max' hne
+  apply Finset.le_max'
+  refine Finset.mem_image.mpr ?_
+  use ⟨w, (mem_wordsOfLength Gamma).mpr hwlen⟩
+  constructor
+  · exact Finset.mem_attach (wordsOfLength Gamma n) ⟨w, (mem_wordsOfLength Gamma).mpr hwlen⟩
+  exact
+    tropnorm.congr_simp (mu w (hlen w ((mem_wordsOfLength Gamma).mpr hwlen)))
+      (mu w (hlen w ((mem_wordsOfLength Gamma).mpr hwlen))) rfl
+
 /-Our goal is to show that maxtropnorm grows approximately like an affine
 function in n, where the slope of the affine function is rational, and moreover
 we can compute this slope. The next few lemmas will help us make this slope
@@ -953,7 +941,6 @@ used when defining recurrence_data.-/
   · grind only
   let base : Fin d := ⟨0, Nat.lt_of_lt_of_le Nat.zero_lt_one hd⟩
   have : ∀ i j : Fin d, f k₂ i j = r + f k₁ i j := by
-    simp only [proj_equivalence] at hk₁k₂r
     intro i j
     rw [← tropsmul]
     exact Int.add_left_cancel (congrArg (HAdd.hAdd r)
@@ -1137,7 +1124,207 @@ lemma DGM_upper_bound
 ∃ b : ℚ, ∀ n : ℕ, (hn : n ≥ 1)
 → maxtropnorm (hd := hd) (hGamma := hGamma) n hn
 ≤ max_increment (hd := hd) (hBound := hBound) (hGamma := hGamma) * n + b := by
-  sorry
+  let s : (n : ℕ) → (hn : n ≥ 1) → ℚ :=
+    fun n hn => maxtropnorm (hd := hd) (hGamma := hGamma) n hn
+  let q : ℚ := max_increment (hd := hd) (hBound := hBound) (hGamma := hGamma)
+  let f : Fin (L d M + 2) → ℚ := fun k => s (k + 1) (Nat.le_add_left 1 ↑k) - q * (k + 1)
+  have h0 : ∀ k : Fin (L d M + 2),
+      s ((k : ℕ) + 1) (by omega) =
+        q * ((((k : ℕ) + 1 : ℕ) : ℚ)) + f k := by
+    intro k; dsimp [f]; push_cast; ring
+  let u : Finset (Fin (L d M + 2)) := Finset.univ
+  have huNe : u.Nonempty := by
+    refine Finset.univ_nonempty_iff.mpr (Fin.pos_iff_nonempty.mp ?_)
+    exact Nat.zero_lt_succ ((8 * M + 1) ^ d ^ 2 + 2)
+  have huimNe : (u.image f).Nonempty := Finset.Nonempty.image huNe f
+  let b : ℚ := (u.image f).max' huimNe
+  have hfkleb : ∀ k : Fin (L d M + 2), f k ≤ b := by
+    intro k
+    apply Finset.le_max'
+    refine Finset.mem_image.mpr ?_; use k; grind only [← Finset.mem_univ]
+  use b
+  have h_strong_inductive_claim : ∀ u : ℕ, 1 ≤ u → ∀ t : ℕ, (h1let : 1 ≤ t) → (htleu : t ≤ u) →
+  maxtropnorm (hd := hd) (Gamma := Gamma) (hGamma := hGamma) t h1let ≤ q * t + b := by
+    intro u hu
+    induction u, hu using Nat.le_induction with
+    | base =>
+    · intro t h1let htle1
+      replace htle1 : t = 1 := by omega
+      calc
+        maxtropnorm (hd := hd) (hGamma := hGamma) t h1let =
+          s 1 NeZero.one_le := by grind only
+        _ = (q * 1) + (f ⟨0, Nat.zero_lt_succ ((8 * M + 1) ^ d ^ 2 + 2)⟩) := by ring
+        _ ≤ (q * 1) + b := Rat.add_le_add_left.mpr (hfkleb ⟨0, Nat.zero_lt_succ
+          ((8 * M + 1) ^ d ^ 2 + 2)⟩)
+        _ = (q * t) + b := by rw [htle1]; exact (add_left_inj b).mpr rfl
+    | succ m hm ih =>
+    · by_cases h_cases : m ≤ L d M + 1
+      · intro t h1let htlem1
+        have : t - 1 < L d M + 2 := by omega
+        let t' : Fin (L d M + 2) := ⟨t - 1, this⟩
+        calc
+          maxtropnorm (hd := hd) (hGamma := hGamma) t h1let = s t h1let := rfl
+          _ = s ((t - 1) + 1) (by omega) := by congr; omega
+          _ = (q * ((t - 1) + 1)) + f ⟨t - 1, this⟩ := by
+            rw [h0 t']; congr; push_cast; exact (add_left_inj 1).mpr (Nat.cast_pred h1let)
+          _ = q * t + f ⟨t - 1, this⟩ := by ring
+          _ ≤ q * t + b := Rat.add_le_add_left.mpr (hfkleb ⟨t - 1, by omega⟩)
+      intro t h1let htlem1
+      by_cases htlem : t ≤ m
+      · apply ih; exact htlem
+      replace htlem : t = m + 1 := by omega
+      replace h_cases : m ≥ L d M + 2 := by omega
+      obtain ⟨w, hw0⟩ := maxtropnorm_witness (d := d) (hd := hd) (Gamma := Gamma) (hGamma := hGamma)
+        (n := t) (hn := h1let)
+      obtain ⟨hwlen, hwnorm⟩ := hw0
+      have hw : w ≠ [] := by
+        exact List.ne_nil_of_length_pos (Nat.lt_of_lt_of_eq h1let (id (Eq.symm hwlen)))
+      let w₀ : List {A // A ∈ Gamma} := (w.splitAt (L d M + 1)).1
+      have hw₀len : w₀.length = L d M + 1 := by grind only [= List.splitAt_eq,
+        = List.length_take, = min_def]
+      have hw₀ : w₀ ≠ [] := List.ne_nil_of_length_eq_add_one hw₀len
+      obtain ⟨n₁, n₂, r, hn₁ne0, hn₂ne0, ⟨hn₁ltn₂, ⟨hproj, hrbound⟩⟩⟩ :=
+      word_reduction (hd := hd) (hBound := hBound) w₀ hw₀len
+      let q' : ℚ := r / ((n₂ : ℤ) - (n₁ : ℤ))
+      have hq'leq : q' ≤ q := by
+        have hq : q = (increments (hd := hd) (Gamma := Gamma) (M := M)).max'
+          (by apply increments_nE <;> trivial) := Rat.ext rfl rfl
+        rw [hq]
+        apply Finset.le_max'
+        rw [increments]
+        apply Finset.mem_image.mpr
+        let wa : {w : List {A // A ∈ Gamma} //
+            w ∈ wordsOfLength Gamma (L d M + 1)} :=
+          ⟨w₀, (mem_wordsOfLength Gamma).mpr hw₀len⟩
+        let rawCandidate :=
+          (wa, n₁, n₂, r)
+        have hcandidate_mem : rawCandidate ∈
+            recurrence_data (hd := hd) (Gamma := Gamma) (M := M) := by
+          simp only [recurrence_data, neg_mul, Finset.product_eq_sprod, ne_eq, isAnIncrementTuple,
+            proj_equivalence, mu, List.recOnNeNil, tropmul, dite_false_right, Finset.mem_filter,
+            Finset.mem_product, Finset.mem_attach, Finset.mem_univ, Finset.mem_Icc, true_and]
+          constructor
+          · exact abs_le.mp hrbound
+          · refine ⟨⟨hn₁ne0, hn₂ne0, hn₁ltn₂⟩, ?_⟩
+            simpa [isAnIncrementTuple, proj_equivalence] using
+              decide_eq_true hproj
+        let candidateSubtype : recurrence_data (hd := hd) (Gamma := Gamma) (M := M) :=
+          ⟨rawCandidate, hcandidate_mem⟩
+        use candidateSubtype
+        constructor
+        · exact Finset.mem_attach _ candidateSubtype
+        · rfl
+      let x₁ := w.take n₁
+      let x₂ := w.take n₂
+      have hx₁ : x₁ = w₀.take n₁ := by grind only [= List.splitAt_eq, = List.take_take,
+        = min_def]
+      have hx₂ : x₂ = w₀.take n₂ := by grind only [= List.splitAt_eq, = List.take_take,
+        = min_def]
+      let y := (w.splitAt n₂).2
+      have hx₂yeqw : x₂ ++ y = w := by
+        calc
+          x₂ ++ y = (w.take n₂) ++ (w.splitAt n₂).2 := rfl
+          _ = (w.splitAt n₂).1 ++ (w.splitAt n₂).2 := by
+            congr; grind only [= List.splitAt_eq]
+          _ = w := Eq.symm (list_decomp_lemma w ↑n₂)
+      let A₁ : Matrix (Fin d) (Fin d) ℤ := mu (hd := hd) (x₁) (by grind)
+      let A₂ : Matrix (Fin d) (Fin d) ℤ := mu (hd := hd) (x₂) (by grind)
+      have hA₁A₂ : A₂ = tropsmul r A₁ := by
+        calc
+          A₂ = mu (hd := hd) (x₂) (by grind) := rfl
+          _ = mu (hd := hd) (w₀.take n₂) (by grind) := by congr
+          _ = tropsmul r (mu (hd := hd) (w₀.take n₁) (by grind)) := by
+            exact Matrix.ext_col (congrFun (congrArg Matrix.col hproj))
+          _ = tropsmul r (mu (hd := hd) (x₁) (by grind)) := by grind only
+          _ = tropsmul r A₁ := rfl
+      replace hA₁A₂ : ∀ i' j' : Fin d, A₂ i' j' = r + A₁ i' j' := by
+        intro i' j'
+        exact Int.add_left_cancel (congrArg (HAdd.hAdd r) (congrFun (congrFun hA₁A₂ i') j'))
+      let B : Matrix (Fin d) (Fin d) ℤ := mu (hd := hd) y (by grind)
+      have hwsplit : w = x₂ ++ y := by grind only
+      replace hwsplit : mu (hd := hd) w (by grind) = tropmul (hd := hd) A₂ B := by
+        calc
+          mu (hd := hd) w (by grind) = mu (hd := hd) (x₂ ++ y) (by grind) := by congr
+          _ = tropmul (hd := hd) (mu (hd := hd) x₂ (by grind)) (mu (hd := hd) y (by grind)) := by
+            apply mu_morphism
+          _ = tropmul (hd := hd) A₂ B := by congr
+      obtain ⟨ij, hij⟩ := tropnorm_witness (mu (hd := hd) w (by grind))
+      let i : Fin d := ij.1
+      let j : Fin d := ij.2
+      obtain ⟨k, hk⟩ := tropmul_witness (hd := hd) A₂ B i j
+      let z : List {A // A ∈ Gamma} := x₁ ++ y
+      let zlen : ℕ := z.length
+      have h1lezlen : zlen ≥ 1 := by grind only [= List.splitAt_eq, = List.length_append,
+        = List.length_drop]
+      have hzlenlwm : zlen ≤ m := by grind =>
+        instantiate only [= List.splitAt_eq, = List.take_append_of_le_length, = List.length_append]
+        instantiate only [= List.length_take, = List.length_drop]
+        instantiate only [= min_def]
+      have hz : z ≠ [] := by
+        exact List.ne_nil_of_length_pos h1lezlen
+      calc
+        (maxtropnorm (hd := hd) (Gamma := Gamma) (hGamma := hGamma) t h1let : ℚ) =
+          tropnorm (hd := hd) (mu (hd := hd) w hw) := by
+          exact Rat.intCast_inj.mpr (id (Eq.symm hwnorm))
+        _ = (mu (hd := hd) w hw) i j := by
+          exact Rat.intCast_inj.mpr (id (Eq.symm hij))
+        _ = (tropmul (hd := hd) A₂ B) i j := by
+          exact Rat.intCast_inj.mpr (congrFun (congrFun hwsplit i) j)
+        _ = A₂ i k + B k j := by
+          rw [hk]; exact Rat.intCast_add (A₂ i k) (B k j)
+        _ = r + (A₁ i k + B k j) := by
+          rw [← add_assoc]
+          exact add_right_cancel_iff.mpr (by exact_mod_cast (hA₁A₂ i k))
+        _ ≤ r + (tropmul (hd := hd) A₁ B) i j := by
+          exact Rat.add_le_add_left.mpr (by exact_mod_cast (tropmul'_ge A₁ B i j k))
+        _ ≤ r + tropnorm (hd := hd) (tropmul (hd := hd) A₁ B) := by
+          exact Rat.add_le_add_left.mpr (by exact_mod_cast (tropnorm_ge (tropmul (hd := hd) A₁ B)
+            (i, j)))
+        _ = r + tropnorm (hd := hd) (mu (hd := hd) (x₁ ++ y) (by grind only)) := by
+          congr; rw [← mu_morphism]
+        _ = r + tropnorm (hd := hd) (mu (hd := hd) (z) hz) := rfl
+        _ ≤ r + maxtropnorm (hd := hd) (hGamma := hGamma) zlen (by grind only) := by
+          exact Rat.add_le_add_left.mpr (by exact_mod_cast (le_maxtropnorm (hd := hd)
+            (hGamma := hGamma) (n := zlen) (hn := h1lezlen) (w := z) (by grind only)))
+        _ ≤ r + (q * zlen + b) := by
+          refine Rat.add_le_add_left.mpr ?_
+          apply ih; trivial
+        _ = (q' * (n₂ - n₁)) + (q * zlen + b) := by
+          congr 1
+          dsimp [q']
+          have hint : ((n₂ - n₁ : ℕ) : ℚ) = ((n₂ : ℤ) - (n₁ : ℤ) : ℚ) := by
+            exact_mod_cast (Int.ofNat_sub (Nat.le_of_lt hn₁ltn₂))
+          have hnat : ((n₂ - n₁ : ℕ) : ℚ) = (n₂ : ℚ) - (n₁ : ℚ) := by
+            exact_mod_cast (Nat.cast_sub (Nat.le_of_lt hn₁ltn₂))
+          rw [← hint, ← hnat]
+          have hd0 : ((n₂ - n₁ : ℕ) : ℚ) ≠ 0 :=
+            Nat.cast_ne_zero.mpr (Nat.sub_ne_zero_of_lt hn₁ltn₂)
+          exact (div_mul_cancel₀ (r : ℚ) hd0).symm
+        _ ≤ q * (n₂ - n₁) + (q * zlen + b) := by
+          have hd : 0 ≤ ((n₂ : ℚ) - (n₁ : ℚ)) :=
+            sub_nonneg.mpr (by exact_mod_cast hn₁ltn₂.le)
+          have hm : q' * ((n₂ : ℚ) - (n₁ : ℚ)) ≤
+              q * ((n₂ : ℚ) - (n₁ : ℚ)) := by
+            have hdiff : 0 ≤ q - q' := sub_nonneg.mpr hq'leq
+            have hprod : 0 ≤ (q - q') * ((n₂ : ℚ) - (n₁ : ℚ)) := mul_nonneg hdiff hd
+            rw [sub_mul] at hprod; exact sub_nonneg.mp hprod
+          convert add_le_add_left hm (q * zlen + b) using 1
+        _ = q * (n₂ - n₁ + zlen) + b := by ring
+        _ = q * t + b := by
+          have hdiff : zlen + (n₂ - n₁) = t := by
+            have hx1len : x₁.length = n₁ := by
+              dsimp [x₁]; rw [List.length_take, hwlen]; omega
+            have hylen : y.length = t - n₂ := by
+              dsimp [y]; rw [List.splitAt_eq, List.length_drop, hwlen]
+            dsimp [zlen, z]
+            rw [List.length_append, hx1len, hylen]; omega
+          have hnat : ((n₂ - n₁ : ℕ) : ℚ) = (n₂ : ℚ) - (n₁ : ℚ) := by
+            exact_mod_cast (Nat.cast_sub (Nat.le_of_lt hn₁ltn₂))
+          rw [← hnat, ← hdiff]; congr; grind only
+  intro n hn
+  apply h_strong_inductive_claim
+  · exact Nat.one_le_of_lt hn
+  rfl
 
 lemma DGM_lower_bound
 {d M : ℕ} {hd : d ≥ 1} {Gamma : Finset (Matrix (Fin d) (Fin d) ℤ)}
